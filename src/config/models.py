@@ -7,8 +7,9 @@ This file is the single source of truth for:
 - How to identify them in benchmarks
 
 Final selection: 4 local + 4 cloud = 8 models
-- Size range: 4B → 109B MoE (local), cloud APIs (Google, Mistral, Groq)
-- Llama 4 Scout runs both locally and on Groq → direct local vs cloud comparison
+- Size range: 4B → 109B MoE (local), cloud APIs (Google, Groq)
+- No exact same-model local/cloud pair is currently configured; the matrix is
+  reviewed before the measurement campaign.
 """
 
 from enum import StrEnum

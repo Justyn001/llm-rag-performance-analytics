@@ -31,11 +31,11 @@ docker-down:
 
 # --- Pull local LLM models (Ollama runs natively) ---
 pull-models:
-	ollama pull llama3.1:8b
-	ollama pull mistral:7b
-	ollama pull gemma2:9b
+	ollama pull gemma3:4b
 	ollama pull qwen3:8b
-	@echo "✅ All models pulled!"
+	ollama pull mistral-nemo
+	@echo "✅ Practical local models pulled!"
+	@echo "ℹ️  llama4 is configured but needs ~67 GB; pull it manually only if your hardware supports it."
 
 # --- Code quality ---
 lint:

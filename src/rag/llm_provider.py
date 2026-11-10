@@ -7,8 +7,8 @@ This is the ABSTRACTION LAYER that lets us swap models easily:
   - Used by the RAG pipeline to generate answers
 
 Example:
-    llm = get_llm(LLAMA_3_1_8B)        # local model
-    llm = get_llm(GPT_4O_MINI)         # cloud model
+    llm = get_llm(GEMMA_3_4B)          # local model
+    llm = get_llm(GROQ_GPT_OSS_20B)    # cloud model
     # Both have the same interface!
 """
 
@@ -41,9 +41,9 @@ def get_llm(
         LangChain chat model — same interface regardless of provider
 
     Example:
-        from src.config.models import LLAMA_3_1_8B, GPT_4O_MINI
-        local_llm = get_llm(LLAMA_3_1_8B, max_tokens=1024, num_ctx=8192)
-        cloud_llm = get_llm(GPT_4O_MINI, max_tokens=1024)
+        from src.config.models import GEMMA_3_4B, GROQ_GPT_OSS_20B
+        local_llm = get_llm(GEMMA_3_4B, max_tokens=1024, num_ctx=8192)
+        cloud_llm = get_llm(GROQ_GPT_OSS_20B, max_tokens=1024)
     """
     effective_max_tokens = max_tokens if max_tokens is not None else model.max_tokens
     logger.info(
@@ -82,7 +82,7 @@ def _get_ollama_llm(
     Local LLM via Ollama (runs on your GPU).
 
     Ollama must be running: ollama serve
-    Model must be pulled: ollama pull llama3.1:8b
+    Model must be pulled: ollama pull gemma3:4b
     """
     from langchain_ollama import ChatOllama
 

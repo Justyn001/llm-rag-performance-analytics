@@ -9,7 +9,7 @@
 # NOTE: Ollama runs NATIVELY (not in Docker) for direct GPU access.
 #   Install: curl -fsSL https://ollama.com/install.sh | sh
 #   Start:   ollama serve
-#   Pull:    ollama pull llama3.1:8b
+#   Pull:    ollama pull gemma3:4b
 # =============================================================================
 
 services:
