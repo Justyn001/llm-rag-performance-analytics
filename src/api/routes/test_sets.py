@@ -112,7 +112,7 @@ def _load_benchmark(filename: str) -> list[dict]:
     if not path.exists():
         logger.warning(f"Benchmark file not found: {path}")
         return []
-    with open(path) as f:
+    with open(path, encoding="utf-8") as f:
         return json.load(f)
 
 
