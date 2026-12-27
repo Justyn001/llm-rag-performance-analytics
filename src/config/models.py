@@ -6,10 +6,16 @@ This file is the single source of truth for:
 - Their parameters (temperature, max_tokens, etc.)
 - How to identify them in benchmarks
 
-Final selection: 4 local + 4 cloud = 8 models
-- Size range: 4B → 109B MoE (local), cloud APIs (Google, Groq)
-- No exact same-model local/cloud pair is currently configured; the matrix is
-  reviewed before the measurement campaign.
+Current selection: two same-model pairs (2 local + 2 cloud = 4 models)
+- GPT-OSS 20B: gpt-oss:20b (Ollama) and openai/gpt-oss-20b (Groq free tier)
+- Gemma 4 26B A4B: gemma4:26b-a4b-it-qat (Ollama) and gemma-4-26b-a4b-it
+  (Google AI Studio free tier)
+
+Reasoning controls are aligned within each pair:
+- GPT-OSS 20B uses low reasoning effort locally and in the cloud (hidden output).
+- Gemma 4 26B A4B runs with thinking disabled locally and in the cloud.
+
+The registry contains only free local/cloud options; no paid API tiers.
 """
 
 from enum import StrEnum
@@ -21,7 +27,7 @@ class ModelProvider(StrEnum):
     OLLAMA = "ollama"  # Local models via Ollama
     GROQ = "groq"  # Groq API (free, ultra-fast inference)
     GOOGLE = "google"  # Google Gemini API
-    MISTRAL = "mistral"  # Mistral AI API
+    MISTRAL = "mistral"  # Mistral AI API (legacy, not used by current models)
 
 
 class ModelConfig:
@@ -38,6 +44,7 @@ class ModelConfig:
         temperature: float = 0.0,
         max_tokens: int = 1024,
         quantization: str | None = None,
+        reasoning: bool | str | None = None,
     ):
         self.name = name
         self.provider = provider
@@ -51,6 +58,11 @@ class ModelConfig:
         # tag.  Cloud providers do not expose the deployed weights, so their
         # value is recorded as "provider-managed" in run metadata.
         self.quantization = quantization
+        # Provider-neutral reasoning control: False disables thinking, True
+        # enables it, and a string selects a named effort/level (e.g. "low").
+        # llm_provider maps this to Ollama `think`, Groq `reasoning_effort`,
+        # or Google `thinking_level`.
+        self.reasoning = reasoning
 
     def __repr__(self) -> str:
         location = "local" if self.is_local else "cloud"
@@ -58,89 +70,55 @@ class ModelConfig:
 
 
 # =============================================================================
-# LOCAL MODELS (via Ollama — runs on RTX 5070 Ti, 16GB VRAM + 32GB RAM)
+# LOCAL MODELS via Ollama
 # =============================================================================
 
-GEMMA_3_4B = ModelConfig(
-    name="Gemma 3 4B",
+GPT_OSS_20B = ModelConfig(
+    name="GPT-OSS 20B",
     provider=ModelProvider.OLLAMA,
-    model_id="gemma3:4b",
-    description="Google Gemma 3 — newest, lightweight 4B",
+    model_id="gpt-oss:20b",
+    description="OpenAI GPT-OSS 20B — local MXFP4 model paired with Groq",
     is_local=True,
-    parameters=4_000_000_000,
-    quantization="Q4_K_M",
+    parameters=20_900_000_000,
+    quantization="MXFP4",
+    reasoning="low",
 )
 
-QWEN_3_8B = ModelConfig(
-    name="Qwen 3 8B",
+GEMMA_4_26B_A4B = ModelConfig(
+    name="Gemma 4 26B A4B",
     provider=ModelProvider.OLLAMA,
-    model_id="qwen3:8b",
-    description="Alibaba Qwen 3 — great multilingual, reasoning",
+    model_id="gemma4:26b-a4b-it-qat",
+    description="Google Gemma 4 26B A4B MoE — local QAT Q4_0 paired with Google AI Studio",
     is_local=True,
-    parameters=8_000_000_000,
-    max_tokens=2048,
-    quantization="Q4_K_M",
-)
-
-MISTRAL_NEMO = ModelConfig(
-    name="Mistral NeMo 12B",
-    provider=ModelProvider.OLLAMA,
-    model_id="mistral-nemo",
-    description="Mistral AI + NVIDIA — 12B, 128k context",
-    is_local=True,
-    parameters=12_000_000_000,
+    parameters=25_200_000_000,
     quantization="Q4_0",
-)
-
-LLAMA_4_SCOUT = ModelConfig(
-    name="Llama 4 Scout",
-    provider=ModelProvider.OLLAMA,
-    model_id="llama4",
-    description="Meta Llama 4 Scout — 17B active MoE (109B total)",
-    is_local=True,
-    parameters=109_000_000_000,
-    quantization="Q4_K_M",
+    reasoning=False,
 )
 
 # =============================================================================
 # CLOUD MODELS (via API — free tier)
 # =============================================================================
 
-GEMINI_2_5_FLASH = ModelConfig(
-    name="Gemini 2.5 Flash",
-    provider=ModelProvider.GOOGLE,
-    model_id="gemini-2.5-flash",
-    description="Google Gemini 2.5 Flash — free tier, latest",
-    is_local=False,
-    quantization="provider-managed",
-)
-
 GROQ_GPT_OSS_20B = ModelConfig(
     name="Groq GPT-OSS 20B",
     provider=ModelProvider.GROQ,
     model_id="openai/gpt-oss-20b",
-    description="OpenAI GPT-OSS 20B on Groq — free, smaller open-source",
+    description="OpenAI GPT-OSS 20B on Groq — free tier, paired with local gpt-oss:20b",
     is_local=False,
+    parameters=20_900_000_000,
     quantization="provider-managed",
+    reasoning="low",
 )
 
-GROQ_QWEN_3_8 = ModelConfig(
-    name="Groq Qwen 3.8 27B",
-    provider=ModelProvider.GROQ,
-    model_id="qwen/qwen3.8-27b",
-    description="Qwen 3.8 27B on Groq — free, newest Qwen",
+GOOGLE_GEMMA_4_26B_A4B = ModelConfig(
+    name="Google Gemma 4 26B A4B",
+    provider=ModelProvider.GOOGLE,
+    model_id="gemma-4-26b-a4b-it",
+    description="Google Gemma 4 26B A4B on Google AI Studio — free, paired with local QAT",
     is_local=False,
-    max_tokens=2048,
+    parameters=25_200_000_000,
     quantization="provider-managed",
-)
-
-GROQ_GPT_OSS_120B = ModelConfig(
-    name="Groq GPT-OSS 120B",
-    provider=ModelProvider.GROQ,
-    model_id="openai/gpt-oss-120b",
-    description="OpenAI GPT-OSS 120B on Groq — free, large open-source",
-    is_local=False,
-    quantization="provider-managed",
+    reasoning=False,
 )
 
 # =============================================================================
@@ -148,17 +126,13 @@ GROQ_GPT_OSS_120B = ModelConfig(
 # =============================================================================
 
 LOCAL_MODELS = [
-    GEMMA_3_4B,
-    QWEN_3_8B,
-    MISTRAL_NEMO,
-    LLAMA_4_SCOUT,
+    GPT_OSS_20B,
+    GEMMA_4_26B_A4B,
 ]
 
 CLOUD_MODELS = [
-    GEMINI_2_5_FLASH,
     GROQ_GPT_OSS_20B,
-    GROQ_QWEN_3_8,
-    GROQ_GPT_OSS_120B,
+    GOOGLE_GEMMA_4_26B_A4B,
 ]
 
 ALL_MODELS = LOCAL_MODELS + CLOUD_MODELS

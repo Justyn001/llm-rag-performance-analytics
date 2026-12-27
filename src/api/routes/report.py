@@ -60,8 +60,13 @@ def _tok_speed_str(queries) -> str:
 
 
 @router.post("/report")
-async def generate_report(request: ReportRequest):
-    """Generate a PDF benchmark report from session data."""
+def generate_report(request: ReportRequest):
+    """Generate a PDF benchmark report from session data.
+
+    Matplotlib/PDF rendering is CPU-bound and synchronous; this route is a
+    regular ``def`` so FastAPI runs it in a worker thread instead of blocking
+    the event loop for other API requests.
+    """
     import matplotlib
 
     matplotlib.use("Agg")

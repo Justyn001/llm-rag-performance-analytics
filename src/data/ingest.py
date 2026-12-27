@@ -24,7 +24,7 @@ from langchain_qdrant import QdrantVectorStore
 from qdrant_client import QdrantClient
 from qdrant_client.models import Distance, VectorParams
 
-from src.config.rag_config import ALL_CHUNK_SIZES, get_collection_name
+from src.config.rag_config import ALL_CHUNK_SIZES, get_chunk_overlap, get_collection_name
 from src.config.settings import get_settings
 from src.data.chunker import ChunkingStrategy, chunk_documents
 from src.data.embeddings import EmbeddingProvider, get_embedding_model
@@ -81,7 +81,7 @@ def ingest_dataset(
     # ---- Step 3: Chunk + store for each chunk size ----
     total_chunks = 0
     for chunk_size in chunk_sizes:
-        overlap = max(chunk_size // 10, 25)
+        overlap = get_chunk_overlap(chunk_size)
         collection = get_collection_name(dataset, chunk_size)
 
         print(

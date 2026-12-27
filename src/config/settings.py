@@ -31,7 +31,7 @@ class Settings(BaseSettings):
     # --- API Keys ---
     groq_api_key: str = ""
     google_api_key: str = ""
-    mistral_api_key: str = ""
+    mistral_api_key: str = ""  # legacy provider, not used by current models
 
     # --- Qdrant (Vector Database) ---
     qdrant_host: str = "localhost"
@@ -58,7 +58,7 @@ class Settings(BaseSettings):
         return bool(self.google_api_key and self.google_api_key != "your-google-api-key-here")
 
     def has_mistral(self) -> bool:
-        """Check if Mistral API key is configured."""
+        """Check if Mistral API key is configured (legacy provider)."""
         return bool(self.mistral_api_key and self.mistral_api_key != "your-mistral-api-key-here")
 
 

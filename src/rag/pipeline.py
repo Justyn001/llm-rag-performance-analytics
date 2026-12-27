@@ -14,6 +14,7 @@ and multiple datasets.
 import logging
 import time
 from dataclasses import dataclass, field
+from typing import Any
 
 from langchain_core.embeddings import Embeddings
 from langchain_core.messages import HumanMessage, SystemMessage
@@ -25,6 +26,36 @@ from src.rag.prompts import get_prompts
 from src.rag.retriever import Retriever
 
 logger = logging.getLogger(__name__)
+
+
+def _extract_answer_text(content: Any) -> str:
+    """Extract final answer text from a provider response content payload.
+
+    Most providers return a plain string, but some (e.g. Google Gemini/Gemma)
+    return a list of content blocks such as thinking/reasoning blocks followed
+    by text blocks. Thinking blocks are ignored; all text blocks are joined.
+    """
+    if content is None:
+        return ""
+    if isinstance(content, str):
+        return content.strip()
+    if isinstance(content, list):
+        parts: list[str] = []
+        for block in content:
+            if isinstance(block, dict):
+                if block.get("type") in {"thinking", "reasoning"}:
+                    continue
+                text = block.get("text")
+                if isinstance(text, str) and text:
+                    parts.append(text)
+            elif isinstance(block, str):
+                parts.append(block)
+            else:
+                text = getattr(block, "text", None)
+                if isinstance(text, str) and text:
+                    parts.append(text)
+        return "".join(parts).strip()
+    return str(content).strip()
 
 
 @dataclass
@@ -60,7 +91,7 @@ class RAGPipeline:
 
     Usage:
         pipeline = RAGPipeline(
-            model_config=LLAMA_3_1_8B,
+            model_config=GPT_OSS_20B,
             embeddings=embeddings,
             rag_config=BASIC_512,
             dataset="wiki",
@@ -207,7 +238,8 @@ class RAGPipeline:
             tokens_per_second = round(tokens_out / (generation_time / 1000), 1)
 
         # ---- Build response ----
-        answer = response.content if hasattr(response, "content") else str(response)
+        content = response.content if hasattr(response, "content") else str(response)
+        answer = _extract_answer_text(content)
 
         # Strip chain-of-thought from models that include it
         if "</think>" in answer:
@@ -304,7 +336,7 @@ if __name__ == "__main__":
     print(f"\n📋 Available models: {[m.name for m in available]}")
 
     if not available:
-        print("❌ No models available! Pull a model: ollama pull llama3.1:8b")
+        print(" No models available! Pull a model: ollama pull gpt-oss:20b")
         raise SystemExit(1)
 
     # Use first available model

@@ -97,6 +97,7 @@ def chunk_documents(
                 metadata={
                     "source": doc.source,
                     "chunk_size_setting": chunk_size,
+                    "chunk_overlap_setting": chunk_overlap,
                     **doc.metadata,
                 },
             )

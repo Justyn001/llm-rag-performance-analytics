@@ -43,9 +43,9 @@ async def lifespan(app: FastAPI):
         level=logging.INFO,
         format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
     )
-    logger.info("🚀 RAG Performance Analytics starting up...")
+    logger.info("RAG Performance Analytics starting up...")
     yield
-    logger.info("👋 Shutting down...")
+    logger.info("Shutting down...")
 
 
 app = FastAPI(

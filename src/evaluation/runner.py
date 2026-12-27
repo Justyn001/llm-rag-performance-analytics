@@ -228,6 +228,7 @@ def collect_model_metadata(model_config: ModelConfig) -> dict[str, Any]:
         "is_local": model_config.is_local,
         "parameters": model_config.parameters,
         "temperature": model_config.temperature,
+        "reasoning": model_config.reasoning,
         "configured_max_tokens": model_config.max_tokens,
         "quantization": quantization,
         "quantization_source": quantization_source,

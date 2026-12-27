@@ -5,6 +5,11 @@ These tests do not call any external services (Ollama, Qdrant, cloud APIs).
 They verify that the app can be imported and that local-only endpoints work.
 """
 
+import asyncio
+import threading
+from types import SimpleNamespace
+
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
@@ -196,10 +201,58 @@ def test_query_returns_clear_error_when_collection_is_missing(client, monkeypatc
         "/api/query",
         json={
             "question": "What is the capital of France?",
-            "model_name": "Gemma 3 4B",
+            "model_name": "Gemma 4 26B A4B",
             "dataset": "squad",
         },
     )
 
     assert response.status_code == 503
     assert response.json()["detail"] == message
+
+
+@pytest.mark.asyncio
+async def test_query_requests_run_concurrently(monkeypatch):
+    """Independent panel queries must not block the event loop or each other."""
+    both_running = threading.Barrier(2, timeout=3.0)
+
+    class ConcurrentPipeline:
+        def ask(self, question, top_k=5, language=None):
+            both_running.wait()
+            return SimpleNamespace(
+                answer=f"answer for {question}",
+                question=question,
+                model_name="Model",
+                language=language or "en",
+                contexts=[],
+                context_metadata=[],
+                retrieval_time_ms=1.0,
+                generation_time_ms=1.0,
+                total_time_ms=2.0,
+                top_k=top_k,
+                rag_config="basic-512",
+                dataset="wiki",
+                tokens_in=0,
+                tokens_out=0,
+                tokens_per_second=0.0,
+            )
+
+    monkeypatch.setattr(query_routes, "_get_pipeline", lambda *a, **k: ConcurrentPipeline())
+
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as async_client:
+        responses = await asyncio.gather(
+            async_client.post(
+                "/api/query",
+                json={"question": "Question A", "model_name": "Model A"},
+            ),
+            async_client.post(
+                "/api/query",
+                json={"question": "Question B", "model_name": "Model B"},
+            ),
+        )
+
+    assert [response.status_code for response in responses] == [200, 200]
+    assert {response.json()["answer"] for response in responses} == {
+        "answer for Question A",
+        "answer for Question B",
+    }

@@ -2,13 +2,13 @@
 LLM Provider — unified interface for local and cloud models.
 
 This is the ABSTRACTION LAYER that lets us swap models easily:
-  - Same code works with Ollama (local) and OpenAI/Gemini/Mistral (cloud)
+  - Same code works with Ollama (local) and Groq/Google/Mistral (cloud)
   - Each model returns a LangChain LLM object
   - Used by the RAG pipeline to generate answers
 
 Example:
-    llm = get_llm(GEMMA_3_4B)          # local model
-    llm = get_llm(GROQ_GPT_OSS_20B)    # cloud model
+    llm = get_llm(GPT_OSS_20B)          # local model
+    llm = get_llm(GROQ_GPT_OSS_20B)     # cloud model
     # Both have the same interface!
 """
 
@@ -32,7 +32,7 @@ def get_llm(
     Get a LangChain LLM instance for the given model config.
 
     Args:
-        model: A ModelConfig from src.config.models (e.g. LLAMA_3_1_8B, GPT_4O_MINI)
+        model: A ModelConfig from src.config.models (e.g. GPT_OSS_20B)
         max_tokens: Protocol-wide output limit; overrides ``model.max_tokens``.
         num_ctx: Ollama context window. Cloud providers keep their own fixed
             context handling and ignore this value.
@@ -41,8 +41,8 @@ def get_llm(
         LangChain chat model — same interface regardless of provider
 
     Example:
-        from src.config.models import GEMMA_3_4B, GROQ_GPT_OSS_20B
-        local_llm = get_llm(GEMMA_3_4B, max_tokens=1024, num_ctx=8192)
+        from src.config.models import GPT_OSS_20B, GROQ_GPT_OSS_20B
+        local_llm = get_llm(GPT_OSS_20B, max_tokens=1024, num_ctx=8192)
         cloud_llm = get_llm(GROQ_GPT_OSS_20B, max_tokens=1024)
     """
     effective_max_tokens = max_tokens if max_tokens is not None else model.max_tokens
@@ -82,7 +82,7 @@ def _get_ollama_llm(
     Local LLM via Ollama (runs on your GPU).
 
     Ollama must be running: ollama serve
-    Model must be pulled: ollama pull gemma3:4b
+    Model must be pulled: ollama pull gpt-oss:20b
     """
     from langchain_ollama import ChatOllama
 
@@ -94,6 +94,7 @@ def _get_ollama_llm(
         temperature=model.temperature,
         num_predict=max_tokens,
         num_ctx=num_ctx,
+        reasoning=model.reasoning,
     )
 
 
@@ -111,7 +112,11 @@ def _get_groq_llm(model: ModelConfig, *, max_tokens: int) -> BaseChatModel:
         api_key=settings.groq_api_key,
         temperature=model.temperature,
         max_tokens=max_tokens,
-        reasoning_format="hidden",
+        # GPT-OSS on Groq does not support reasoning_format. Reasoning is
+        # still performed according to reasoning_effort, but hidden via
+        # include_reasoning so only the final answer is returned.
+        reasoning_effort=model.reasoning if isinstance(model.reasoning, str) else None,
+        model_kwargs={"include_reasoning": False},
     )
 
 
@@ -124,16 +129,26 @@ def _get_google_llm(model: ModelConfig, *, max_tokens: int) -> BaseChatModel:
         msg = "Google API key not configured. Set GOOGLE_API_KEY in .env"
         raise ValueError(msg)
 
+    # Gemma 4 supports only high (thinking on) and minimal (thinking off).
+    google_kwargs: dict[str, str] = {}
+    if model.reasoning is False:
+        google_kwargs["thinking_level"] = "minimal"
+    elif model.reasoning is True:
+        google_kwargs["thinking_level"] = "high"
+    elif isinstance(model.reasoning, str):
+        google_kwargs["thinking_level"] = model.reasoning
+
     return ChatGoogleGenerativeAI(
         model=model.model_id,
         google_api_key=settings.google_api_key,
         temperature=model.temperature,
         max_output_tokens=max_tokens,
+        **google_kwargs,
     )
 
 
 def _get_mistral_llm(model: ModelConfig, *, max_tokens: int) -> BaseChatModel:
-    """Cloud LLM via Mistral AI API (free tier)."""
+    """Cloud LLM via Mistral AI API (legacy; no current model uses this provider)."""
     from langchain_mistralai import ChatMistralAI
 
     settings = get_settings()

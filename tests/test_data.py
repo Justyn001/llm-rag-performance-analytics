@@ -70,18 +70,42 @@ class TestChunker:
 
     def test_chunks_have_metadata(self):
         docs = self._make_docs(1)
-        chunks = chunk_documents(docs, chunk_size=200)
+        chunks = chunk_documents(docs, chunk_size=200, chunk_overlap=20)
         chunk = chunks[0]
         assert chunk.document_title == "Test Doc 0"
         assert chunk.chunk_index == 0
         assert chunk.char_count > 0
         assert chunk.word_count > 0
+        assert chunk.metadata["chunk_size_setting"] == 200
+        assert chunk.metadata["chunk_overlap_setting"] == 20
 
     def test_smaller_chunks_produce_more_results(self):
         docs = self._make_docs()
         small = chunk_documents(docs, chunk_size=100)
         large = chunk_documents(docs, chunk_size=500)
         assert len(small) > len(large)
+
+
+class TestIngestOverlap:
+    """Test that ingestion uses the overlap declared in RAG_CONFIGS."""
+
+    def test_ingest_uses_configured_chunk_overlap(self, monkeypatch):
+        from src.data import ingest
+
+        calls = []
+
+        def fake_chunk_documents(documents, *, strategy, chunk_size, chunk_overlap):
+            calls.append((chunk_size, chunk_overlap))
+            return []
+
+        monkeypatch.setattr(ingest, "_load_documents", lambda *a, **k: [])
+        monkeypatch.setattr(ingest, "get_embedding_model", lambda **kwargs: object())
+        monkeypatch.setattr(ingest, "chunk_documents", fake_chunk_documents)
+        monkeypatch.setattr(ingest, "_store_in_qdrant", lambda **kwargs: None)
+
+        ingest.ingest_dataset(dataset="wiki", chunk_sizes=[256, 512, 1024])
+
+        assert calls == [(256, 25), (512, 50), (1024, 100)]
 
 
 class TestEmbeddingProvider:

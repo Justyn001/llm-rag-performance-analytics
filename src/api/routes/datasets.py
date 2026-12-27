@@ -57,9 +57,12 @@ def _collection_chunk_sizes(collection_names: set[str], dataset: str) -> list[in
 
 
 @router.get("/datasets", response_model=DatasetsResponse)
-async def list_datasets():
+def list_datasets():
     """
     List knowledge bases whose Qdrant collections exist.
+
+    The Qdrant client call is blocking, so this route is synchronous and runs
+    in FastAPI's worker thread instead of blocking the event loop.
 
     If Qdrant is unreachable, the endpoint returns an empty list instead of
     failing the whole frontend.  Queries will still fail fast with a clear

@@ -7,9 +7,9 @@ Examples:
 
     uv run python -m src.evaluation.run_eval \
         --benchmark wikipedia-simple \
-        --models "Gemma 3 4B" \
+        --models "GPT-OSS 20B" \
         --rag-config basic-512 \
-        --judge-model "Gemma 3 4B" \
+        --judge-model "GPT-OSS 20B" \
         --limit 5
 
     uv run python -m src.evaluation.run_eval \

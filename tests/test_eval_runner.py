@@ -9,7 +9,7 @@ from types import SimpleNamespace
 import pytest
 
 import src.evaluation.runner as runner_module
-from src.config.models import GEMMA_3_4B
+from src.config.models import GEMMA_4_26B_A4B
 from src.config.rag_config import BASIC_512
 from src.evaluation.benchmarks import BenchmarkQuestion
 from src.evaluation.judge import JudgeVerdict
@@ -126,7 +126,7 @@ def test_runner_records_metrics_and_summary(tmp_path, benchmark_path, single_pas
     with EvaluationStore(tmp_path) as store:
         result = run_evaluation(
             benchmark_path=benchmark_path,
-            model_config=GEMMA_3_4B,
+            model_config=GEMMA_4_26B_A4B,
             rag_config=BASIC_512,
             judge=FakeJudge(),
             run_id="run-1",
@@ -162,7 +162,7 @@ def test_runner_keeps_going_after_pipeline_error(tmp_path, benchmark_path, singl
     with EvaluationStore(tmp_path) as store:
         result = run_evaluation(
             benchmark_path=benchmark_path,
-            model_config=GEMMA_3_4B,
+            model_config=GEMMA_4_26B_A4B,
             rag_config=BASIC_512,
             judge=FakeJudge(),
             run_id="run-error",
@@ -185,7 +185,7 @@ def test_runner_records_judge_error_without_losing_answer(tmp_path, benchmark_pa
     with EvaluationStore(tmp_path) as store:
         result = run_evaluation(
             benchmark_path=benchmark_path,
-            model_config=GEMMA_3_4B,
+            model_config=GEMMA_4_26B_A4B,
             rag_config=BASIC_512,
             judge=BrokenJudge(),
             run_id="run-judge-error",
@@ -205,7 +205,7 @@ def test_runner_limit_and_no_judge(tmp_path, benchmark_path, single_pass):
     with EvaluationStore(tmp_path) as store:
         result = run_evaluation(
             benchmark_path=benchmark_path,
-            model_config=GEMMA_3_4B,
+            model_config=GEMMA_4_26B_A4B,
             rag_config=BASIC_512,
             judge=None,
             limit=1,
@@ -227,7 +227,7 @@ def test_runner_limit_and_no_judge(tmp_path, benchmark_path, single_pass):
 def test_runner_owns_and_closes_its_store(tmp_path, benchmark_path, single_pass):
     result = run_evaluation(
         benchmark_path=benchmark_path,
-        model_config=GEMMA_3_4B,
+        model_config=GEMMA_4_26B_A4B,
         rag_config=BASIC_512,
         judge=None,
         limit=1,
@@ -251,7 +251,7 @@ def test_runner_runs_warmup_then_repeated_sequential_passes(tmp_path, benchmark_
     with EvaluationStore(tmp_path) as store:
         result = run_evaluation(
             benchmark_path=benchmark_path,
-            model_config=GEMMA_3_4B,
+            model_config=GEMMA_4_26B_A4B,
             rag_config=BASIC_512,
             judge=None,
             limit=2,
@@ -295,7 +295,7 @@ def test_runner_runs_warmup_then_repeated_sequential_passes(tmp_path, benchmark_
         assert metadata["warmup"]["count"] == 2
         assert metadata["max_tokens"] == 1024
         assert metadata["num_ctx_effective"] == 8192
-        assert metadata["model_quantization"] == "Q4_K_M"
+        assert metadata["model_quantization"] == "Q4_0"
 
         assert result.summary["unique_questions"] == 2
         assert result.summary["repetitions"] == 3

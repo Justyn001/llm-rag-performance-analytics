@@ -299,7 +299,18 @@ function buildModelOptions(index) {
 
 function getDefaultModel(index) {
     if (!models.length) return '';
-    return models[index % models.length].name;
+    const local = models.filter(m => m.is_local);
+    const cloud = models.filter(m => !m.is_local);
+    // Interleave each local model with its same-model cloud counterpart so
+    // the default two-panel view compares a pair (local GPT-OSS vs Groq).
+    const paired = [];
+    const count = Math.max(local.length, cloud.length);
+    for (let i = 0; i < count; i++) {
+        if (local[i]) paired.push(local[i]);
+        if (cloud[i]) paired.push(cloud[i]);
+    }
+    const ordered = paired.length ? paired : models;
+    return ordered[index % ordered.length].name;
 }
 
 // ===== ANALYTICS PANELS =====

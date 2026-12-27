@@ -5,6 +5,7 @@ POST /api/query
 """
 
 import logging
+import threading
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
@@ -22,13 +23,17 @@ router = APIRouter()
 # Cache: reuse pipelines to avoid re-loading models on every request
 _pipelines: dict[str, RAGPipeline] = {}
 _embeddings = None
+_embeddings_lock = threading.Lock()
+_pipelines_lock = threading.Lock()
 
 
 def _get_embeddings():
-    """Get or create cached embedding model."""
+    """Get or create cached embedding model (thread-safe lazy init)."""
     global _embeddings
     if _embeddings is None:
-        _embeddings = get_embedding_model(provider=EmbeddingProvider.LOCAL)
+        with _embeddings_lock:
+            if _embeddings is None:
+                _embeddings = get_embedding_model(provider=EmbeddingProvider.LOCAL)
     return _embeddings
 
 
@@ -40,7 +45,13 @@ def _get_pipeline(
 ) -> RAGPipeline:
     """Get or create a cached RAG pipeline for the given model + config."""
     cache_key = f"{model_name}_{language}_{rag_config_name}_{dataset}"
-    if cache_key not in _pipelines:
+    if cache_key in _pipelines:
+        return _pipelines[cache_key]
+
+    with _pipelines_lock:
+        if cache_key in _pipelines:
+            return _pipelines[cache_key]
+
         # Find model config by name
         model_config = None
         for m in ALL_MODELS:
@@ -62,7 +73,7 @@ def _get_pipeline(
             dataset=dataset,
         )
 
-    return _pipelines[cache_key]
+        return _pipelines[cache_key]
 
 
 # --- Request/Response schemas ---
@@ -110,7 +121,7 @@ class QueryResponse(BaseModel):
 
 
 @router.post("/query", response_model=QueryResponse)
-async def query_rag(request: QueryRequest):
+def query_rag(request: QueryRequest):
     """
     Ask a question to the RAG system.
 
@@ -118,6 +129,11 @@ async def query_rag(request: QueryRequest):
     1. Find relevant documents in the vector database
     2. Use the selected LLM to generate an answer
     3. Return the answer with timing metrics
+
+    This endpoint is synchronous so FastAPI executes it in a worker thread.
+    Retrieval and LLM invocations are blocking calls; offloading them keeps
+    the event loop responsive and lets independent panel queries run in
+    parallel instead of serialising the whole server.
     """
     try:
         pipeline = _get_pipeline(

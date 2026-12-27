@@ -79,8 +79,26 @@ RAG_CONFIGS = [BASIC_256, BASIC_512, BASIC_1024, RERANKED_512]
 
 DEFAULT_RAG_CONFIG = BASIC_512
 
+
+def _build_chunk_overlaps() -> dict[int, int]:
+    """Map each chunk size to its configured overlap, rejecting conflicts."""
+    overlaps: dict[int, int] = {}
+    for config in RAG_CONFIGS:
+        existing = overlaps.get(config.chunk_size)
+        if existing is not None and existing != config.chunk_overlap:
+            msg = (
+                f"Conflicting chunk_overlap for chunk_size={config.chunk_size}: "
+                f"{existing} vs {config.chunk_overlap} ({config.name})"
+            )
+            raise ValueError(msg)
+        overlaps[config.chunk_size] = config.chunk_overlap
+    return overlaps
+
+
+CHUNK_OVERLAPS = _build_chunk_overlaps()
+
 # All chunk sizes used (for ingestion — each needs a separate collection)
-ALL_CHUNK_SIZES = sorted({c.chunk_size for c in RAG_CONFIGS})
+ALL_CHUNK_SIZES = sorted(CHUNK_OVERLAPS)
 
 
 def get_rag_config(name: str) -> RAGConfig:
@@ -90,6 +108,15 @@ def get_rag_config(name: str) -> RAGConfig:
             return config
     msg = f"RAG config '{name}' not found. Available: {[c.name for c in RAG_CONFIGS]}"
     raise ValueError(msg)
+
+
+def get_chunk_overlap(chunk_size: int) -> int:
+    """Return the configured overlap for a chunk size. Raises ValueError if unknown."""
+    try:
+        return CHUNK_OVERLAPS[chunk_size]
+    except KeyError:
+        msg = f"No RAG config uses chunk_size={chunk_size}. Available: {ALL_CHUNK_SIZES}"
+        raise ValueError(msg) from None
 
 
 def get_collection_name(dataset: str, chunk_size: int) -> str:

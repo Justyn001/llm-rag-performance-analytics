@@ -9,18 +9,31 @@
 
 > **A high-performance benchmark & evaluation platform for comparing local (Ollama) and cloud LLMs in Retrieval-Augmented Generation (RAG) pipelines.**
 
-Designed around a **zero API-cost policy** — evaluating open-weight local models against free-tier cloud APIs (Google Gemini, Groq, Mistral) under identical, scientifically controlled retrieval conditions.
+Designed around a **zero API-cost policy** — evaluating open-weight local models against free-tier cloud APIs (Groq, Google AI Studio) under identical, scientifically controlled retrieval conditions.
 
 ---
 
 ##  Highlights
 
-- **Local & Cloud LLM Orchestration:** Seamlessly switch between local models (Ollama: Gemma, Qwen, Mistral) and cloud APIs (Groq, Gemini, Mistral).
+- **Local & Cloud LLM Orchestration:** Seamlessly switch between local models (Ollama: GPT-OSS 20B, Gemma 4 26B A4B) and free-tier cloud APIs (Groq, Google AI Studio).
 - **Fixed-Retrieval Control:** Compares generators objectively by holding embeddings (`all-MiniLM-L6-v2`) and vector search (Qdrant) constant across multiple chunk sizes (`256`, `512`, `1024`) and optional cross-encoder reranking.
 - **Automated & LLM-as-Judge Evaluation:** Real-time scoring using lexical metrics (Exact Match, Token F1), refusal detection, retrieval diagnostics, and automated LLM-as-judge verdicts (Faithfulness, Correctness, Relevance).
 - **Human-in-the-Loop Validation:** Built-in stratified sampling, two-rater manual review workflows, and inter-rater reliability analysis (Cohen’s kappa).
 - **Multi-Format Persistence:** All benchmark runs, latencies, tokens/sec, and retry accounting are stored durably across **JSONL**, **CSV**, and a queryable **SQLite** database.
 - **Interactive Web UI & CLI:** Modern single-page web dashboard for live queries and visual comparisons, backed by a production-ready FastAPI backend.
+
+---
+
+##  Evaluated Models
+
+The registry contains four models arranged as two same-model local/cloud pairs, with reasoning controls aligned within each pair:
+
+| Pair | Local (Ollama) | Cloud (free tier) | Reasoning |
+|---|---|---|---|
+| GPT-OSS 20B | `gpt-oss:20b` (MXFP4) | Groq `openai/gpt-oss-20b` | low / low |
+| Gemma 4 26B A4B | `gemma4:26b-a4b-it-qat` (Q4_0) | Google AI Studio `gemma-4-26b-a4b-it` | off / off |
+
+The QAT quantisation of the local Gemma model is used to fit within 16 GB of VRAM.
 
 ---
 
@@ -34,7 +47,7 @@ flowchart LR
     Q[User Question] --> E[Retriever<br/>top-k + reranker]
     D --> E
     E --> F[Prompt Assembly]
-    F --> G[LLM Generator<br/>Ollama / Groq / Gemini]
+    F --> G[LLM Generator<br/>Ollama / Groq / Google]
     G --> H[Answer & Timings]
     H --> I[Automated Metrics<br/>+ LLM Judge]
     I --> K[(JSONL / CSV / SQLite)]
@@ -66,8 +79,10 @@ make setup
 # 1. Start Qdrant vector database
 make docker-up
 
-# 2. Pull a compact local model (e.g. Gemma 3 4B)
-ollama pull gemma3:4b
+# 2. Pull the local models (GPT-OSS 20B and Gemma 4 26B A4B QAT)
+make pull-models
+# Or pull a single model, e.g.:
+# ollama pull gpt-oss:20b
 
 # 3. Ingest Wikipedia sample corpus into Qdrant
 uv run python -m src.data.ingest --dataset wiki --chunk-size 512
@@ -90,16 +105,16 @@ Run reproducible evaluations across models, datasets, and RAG configurations via
 # Smoke test (quick sanity check on 5 questions)
 uv run python -m src.evaluation.run_eval \
   --benchmark wikipedia-simple \
-  --models "Gemma 3 4B" \
+  --models "GPT-OSS 20B" \
   --rag-config basic-512 \
   --limit 5
 
 # Full evaluation run with LLM-as-judge
 uv run python -m src.evaluation.run_eval \
   --benchmark squad \
-  --models "Gemma 3 4B" \
+  --models "GPT-OSS 20B" \
   --rag-config basic-512 \
-  --judge-model "Gemma 3 4B"
+  --judge-model "GPT-OSS 20B"
 ```
 
 ### Inspecting Results

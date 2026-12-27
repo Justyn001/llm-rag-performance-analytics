@@ -110,9 +110,9 @@ aktualnie dostępne (Ollama albo klucz API).
 ```bash
 uv run python -m src.evaluation.run_eval \
   --benchmark wikipedia-simple \
-  --models "Gemma 3 4B" \
+  --models "GPT-OSS 20B" \
   --rag-config basic-512 \
-  --judge-model "Gemma 3 4B" \
+  --judge-model "GPT-OSS 20B" \
   --limit 5
 ```
 
@@ -125,9 +125,9 @@ Protokół pomiarowy można nadpisać jawnie:
 ```bash
 uv run python -m src.evaluation.run_eval \
   --benchmark squad \
-  --models "Gemma 3 4B" \
+  --models "GPT-OSS 20B" \
   --rag-config basic-512 \
-  --judge-model "Gemma 3 4B" \
+  --judge-model "GPT-OSS 20B" \
   --warmup 2 \
   --repetitions 3 \
   --max-tokens 1024 \
@@ -144,13 +144,13 @@ estymacji wariancji.
 ```bash
 uv run python -m src.evaluation.run_eval \
   --benchmark squad \
-  --models "Gemma 3 4B" \
+  --models "GPT-OSS 20B" \
   --models "Groq GPT-OSS 20B" \
   --rag-config basic-256 \
   --rag-config basic-512 \
   --rag-config basic-1024 \
   --rag-config reranked-512 \
-  --judge-model "Gemma 3 4B"
+  --judge-model "GPT-OSS 20B"
 ```
 
 Każda para model × RAG config dostaje osobny `run_id`, własny JSONL, CSV i
@@ -162,7 +162,7 @@ summary. `--all-models` uruchamia wszystkie modele dostępne w danej chwili.
 ```bash
 uv run python -m src.evaluation.run_eval \
   --benchmark trivia \
-  --models "Gemma 3 4B" \
+  --models "GPT-OSS 20B" \
   --rag-config basic-512 \
   --no-judge
 ```
@@ -194,8 +194,9 @@ Przebieg jest zawsze sekwencyjny:
    odtworzyć zarówno wynik zbiorczy, jak i stabilność między powtórzeniami.
 
 `max_tokens` z protokołu nadpisuje per-modelowe wartości z
-`src/config/models.py`. Dzięki temu Qwen 3 8B i Groq Qwen 3.8 nie dostają
-większego limitu niż pozostałe modele. `num_ctx` jest przekazywany do
+`src/config/models.py`. Wszystkie modele w rejestrze mają wspólny limit
+wyjścia, a `max_tokens` z protokołu gwarantuje identyczny budżet również przy
+przyszłych zmianach rejestru. `num_ctx` jest przekazywany do
 `ChatOllama`; dostawcy chmurowi nie mają wspólnego parametru kontekstu, więc
 metadata rozróżnia `num_ctx` (żądany), `num_ctx_supported` i
 `num_ctx_effective` (`null` dla chmury).
@@ -244,7 +245,7 @@ wystąpił). Przykładowe pola:
 
 ```json
 {
-  "run_id": "20260501T120000Z_gemma-3-4b-basic-512_ab12",
+  "run_id": "20260501T120000Z_gpt-oss-20b-basic-512_ab12",
   "question_id": "wiki-001",
   "repetition": 2,
   "answerable": true,
@@ -403,8 +404,8 @@ uv run python -m src.evaluation.manual_eval \
 
 Runner zapisuje w `runs.metadata_json`:
 
-- model, provider, `model_id`, parametry, `configured_max_tokens` i
-  `model_quantization`,
+- model, provider, `model_id`, parametry, `reasoning`, `configured_max_tokens`
+  i `model_quantization`,
 - pełny blok `model`: kwantyzacja, źródło jej pochodzenia
   (`config` / `ollama` / `fallback`), rodzina, rozmiar parametrów i długość
   kontekstu zgłoszona przez Ollamę (jeśli dostępna),
@@ -430,12 +431,18 @@ wartością zapasową. Dla modeli chmurowych zapisywane jest
 - Warm-up odbywa się raz na początku runu, a nie przed każdym powtórzeniem.
   Kolejne przebiegi mogą więc podlegać dryfowi termicznemu lub zmianom
   obciążenia API; `repetition_statistics` pozwala ten dryf zobaczyć.
-- `num_ctx` jest w pełni kontrolowany tylko dla Ollamy. Dla Groq, Google i
-  Mistrala kontekst jest zarządzany przez dostawcę i nie jest stałym parametrem
-  porównawczym.
-- Kwantyzacja modeli chmurowych nie jest znana. Porównanie lokalne vs chmura
-  dotyczy zatem całego stosu (wagi + kwantyzacja + infrastruktura), a nie
-  wyłącznie rozmiaru modelu.
+- `num_ctx` jest w pełni kontrolowany tylko dla Ollamy. Dla Groq i Google
+  kontekst jest zarządzany przez dostawcę i nie jest stałym parametrem
+  porównawczym. Mistral pozostaje zaimplementowanym legacy providerem, ale nie
+  występuje w bieżącym rejestrze modeli.
+- Kwantyzacja modeli chmurowych nie jest znana. Pary są dobrane 1:1 pod
+  względem modelu bazowego, ale porównanie lokalne vs chmura nadal dotyczy
+  całego stosu (wagi + kwantyzacja + infrastruktura), a nie wyłącznie rozmiaru
+  modelu.
+- Reasoning jest wyrównany wewnątrz każdej pary (GPT-OSS 20B: `low` lokalnie
+  i w chmurze; Gemma 4 26B A4B: myślenie wyłączone lokalnie i w chmurze).
+  Ewentualne różnice jakości między parami należy interpretować z tym
+  zastrzeżeniem.
 - Przedziały ufności są przybliżeniem normalnym. Przy trzech powtórzeniach
   należy je traktować jako orientacyjne, a w pracy podać `n` i odchylenie
   standardowe.

@@ -8,14 +8,10 @@ import pytest
 
 from src.config.models import (
     ALL_MODELS,
-    GEMINI_2_5_FLASH,
-    GEMMA_3_4B,
+    GEMMA_4_26B_A4B,
+    GOOGLE_GEMMA_4_26B_A4B,
+    GPT_OSS_20B,
     GROQ_GPT_OSS_20B,
-    GROQ_GPT_OSS_120B,
-    GROQ_QWEN_3_8,
-    LLAMA_4_SCOUT,
-    MISTRAL_NEMO,
-    QWEN_3_8B,
     ModelProvider,
 )
 from src.config.rag_config import BASIC_512
@@ -55,37 +51,24 @@ class TestPrompts:
 class TestLLMProviderConfig:
     """Test that model configs are wired to correct providers."""
 
-    def test_llama4_uses_ollama(self):
-        assert LLAMA_4_SCOUT.provider == ModelProvider.OLLAMA
-        assert LLAMA_4_SCOUT.model_id == "llama4"
+    def test_gpt_oss_local_uses_ollama(self):
+        assert GPT_OSS_20B.provider == ModelProvider.OLLAMA
+        assert GPT_OSS_20B.model_id == "gpt-oss:20b"
 
-    def test_mistral_nemo_uses_ollama(self):
-        assert MISTRAL_NEMO.provider == ModelProvider.OLLAMA
-        assert MISTRAL_NEMO.parameters == 12_000_000_000
-
-    def test_qwen3_uses_ollama(self):
-        assert QWEN_3_8B.provider == ModelProvider.OLLAMA
-
-    def test_gemma3_uses_ollama(self):
-        assert GEMMA_3_4B.provider == ModelProvider.OLLAMA
-
-    def test_groq_qwen38_uses_groq(self):
-        assert GROQ_QWEN_3_8.provider == ModelProvider.GROQ
-        assert GROQ_QWEN_3_8.model_id == "qwen/qwen3.8-27b"
+    def test_gemma_4_local_uses_ollama(self):
+        assert GEMMA_4_26B_A4B.provider == ModelProvider.OLLAMA
+        assert GEMMA_4_26B_A4B.model_id == "gemma4:26b-a4b-it-qat"
 
     def test_groq_gpt_oss_20b_uses_groq(self):
         assert GROQ_GPT_OSS_20B.provider == ModelProvider.GROQ
         assert GROQ_GPT_OSS_20B.model_id == "openai/gpt-oss-20b"
 
-    def test_gemini25_uses_google(self):
-        assert GEMINI_2_5_FLASH.provider == ModelProvider.GOOGLE
-
-    def test_groq_gpt_oss_120b_uses_groq(self):
-        assert GROQ_GPT_OSS_120B.provider == ModelProvider.GROQ
-        assert GROQ_GPT_OSS_120B.model_id == "openai/gpt-oss-120b"
+    def test_google_gemma_4_uses_google(self):
+        assert GOOGLE_GEMMA_4_26B_A4B.provider == ModelProvider.GOOGLE
+        assert GOOGLE_GEMMA_4_26B_A4B.model_id == "gemma-4-26b-a4b-it"
 
     def test_all_models_has_all(self):
-        assert len(ALL_MODELS) == 8
+        assert len(ALL_MODELS) == 4
 
     def test_local_models_are_local(self):
         for m in ALL_MODELS:
@@ -103,6 +86,76 @@ class TestLLMProviderConfig:
         for model in ALL_MODELS:
             if model.provider == ModelProvider.OLLAMA:
                 assert model.quantization != "provider-managed"
+
+
+class _FakeSettings:
+    ollama_host = "http://localhost:11434"
+    groq_api_key = "test-key"
+    google_api_key = "test-key"
+
+    @staticmethod
+    def has_groq() -> bool:
+        return True
+
+    @staticmethod
+    def has_google() -> bool:
+        return True
+
+
+class TestProviderReasoning:
+    """Test that thinking/reasoning settings are mapped correctly per provider."""
+
+    @pytest.mark.parametrize(
+        ("model", "expected"),
+        [(GPT_OSS_20B, "low"), (GEMMA_4_26B_A4B, False)],
+    )
+    def test_ollama_passes_reasoning_and_context(self, monkeypatch, model, expected):
+        captured = {}
+
+        class FakeChatOllama:
+            def __init__(self, **kwargs):
+                captured.update(kwargs)
+
+        monkeypatch.setattr("langchain_ollama.ChatOllama", FakeChatOllama)
+        monkeypatch.setattr("src.rag.llm_provider.get_settings", lambda: _FakeSettings())
+        from src.rag.llm_provider import get_llm
+
+        get_llm(model, max_tokens=1024, num_ctx=8192)
+
+        assert captured["reasoning"] is expected
+        assert captured["num_ctx"] == 8192
+
+    def test_groq_uses_supported_reasoning_parameters(self, monkeypatch):
+        captured = {}
+
+        class FakeChatGroq:
+            def __init__(self, **kwargs):
+                captured.update(kwargs)
+
+        monkeypatch.setattr("langchain_groq.ChatGroq", FakeChatGroq)
+        monkeypatch.setattr("src.rag.llm_provider.get_settings", lambda: _FakeSettings())
+        from src.rag.llm_provider import get_llm
+
+        get_llm(GROQ_GPT_OSS_20B, max_tokens=1024)
+
+        assert "reasoning_format" not in captured
+        assert captured["reasoning_effort"] == "low"
+        assert captured["model_kwargs"] == {"include_reasoning": False}
+
+    def test_google_maps_disabled_thinking_to_minimal(self, monkeypatch):
+        captured = {}
+
+        class FakeChatGoogle:
+            def __init__(self, **kwargs):
+                captured.update(kwargs)
+
+        monkeypatch.setattr("langchain_google_genai.ChatGoogleGenerativeAI", FakeChatGoogle)
+        monkeypatch.setattr("src.rag.llm_provider.get_settings", lambda: _FakeSettings())
+        from src.rag.llm_provider import get_llm
+
+        get_llm(GOOGLE_GEMMA_4_26B_A4B, max_tokens=1024)
+
+        assert captured["thinking_level"] == "minimal"
 
 
 class _FakeRetriever:
@@ -124,9 +177,20 @@ class _FlakyLLM:
         )
 
 
+class _BlockContentLLM:
+    def invoke(self, messages):
+        return SimpleNamespace(
+            content=[
+                {"type": "thinking", "thinking": "internal reasoning"},
+                {"type": "text", "text": "Paris"},
+            ],
+            usage_metadata={"input_tokens": 10, "output_tokens": 1},
+        )
+
+
 def _pipeline_with_fakes(llm) -> RAGPipeline:
     pipeline = RAGPipeline.__new__(RAGPipeline)
-    pipeline.model_config = GEMMA_3_4B
+    pipeline.model_config = GEMMA_4_26B_A4B
     pipeline.language = "en"
     pipeline.rag_config = BASIC_512
     pipeline.dataset = "wiki"
@@ -171,3 +235,9 @@ def test_pipeline_propagates_non_rate_limit_errors(monkeypatch):
 
     with pytest.raises(RuntimeError, match="model crashed"):
         pipeline.ask("question")
+
+
+def test_pipeline_extracts_text_from_content_blocks():
+    response = _pipeline_with_fakes(_BlockContentLLM()).ask("What is the capital of France?")
+
+    assert response.answer == "Paris"

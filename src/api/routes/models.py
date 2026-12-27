@@ -31,7 +31,7 @@ class ModelsResponse(BaseModel):
 
 
 @router.get("/models", response_model=ModelsResponse)
-async def get_models():
+def get_models():
     """List all currently available LLM models."""
     available = list_available_models()
 
