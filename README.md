@@ -66,7 +66,7 @@ Get the entire stack running locally in under 2 minutes:
 
 ### 2. Setup Environment
 ```bash
-git clone https://github.com/your-username/llm-rag-performance-analytics.git
+git clone https://github.com/Justyn001/llm-rag-performance-analytics.git
 cd llm-rag-performance-analytics
 
 # Installs dependencies with uv and sets up .env
